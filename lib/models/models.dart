@@ -7,6 +7,8 @@ enum CampusZone {
     shortName: '美兰',
     address: '海口市美兰区琼山大道18号',
     subtitle: '江东老校区 · 海事学院与航海实训中心',
+    latitude: 20.036,
+    longitude: 110.459,
   ),
   yunlong(
     id: 'yunlong',
@@ -14,6 +16,8 @@ enum CampusZone {
     shortName: '云龙',
     address: '海口市琼山区云龙镇云定路118号',
     subtitle: '现代新校区 · 崇实楼与智慧教室集群',
+    latitude: 19.864,
+    longitude: 110.489,
   );
 
   const CampusZone({
@@ -22,6 +26,8 @@ enum CampusZone {
     required this.shortName,
     required this.address,
     required this.subtitle,
+    required this.latitude,
+    required this.longitude,
   });
 
   final String id;
@@ -29,6 +35,8 @@ enum CampusZone {
   final String shortName;
   final String address;
   final String subtitle;
+  final double latitude;
+  final double longitude;
 
   static CampusZone fromId(String? id) {
     return CampusZone.values.firstWhere(
@@ -382,6 +390,384 @@ class OfficialShortcut {
   final String tip;
 }
 
+/// 校区实时天气（来自公开免 Key 的 Open-Meteo 气象接口）
+class WeatherInfo {
+  const WeatherInfo({
+    required this.temperatureC,
+    required this.weatherCode,
+    required this.label,
+    required this.emoji,
+    required this.humidity,
+    required this.rainHint,
+    required this.fetchedAt,
+  });
+
+  final double temperatureC;
+  final int weatherCode;
+  final String label;
+  final String emoji;
+  final int humidity;
+  final String rainHint;
+  final DateTime fetchedAt;
+
+  Map<String, dynamic> toJson() => {
+        'temperatureC': temperatureC,
+        'weatherCode': weatherCode,
+        'label': label,
+        'emoji': emoji,
+        'humidity': humidity,
+        'rainHint': rainHint,
+        'fetchedAt': fetchedAt.toIso8601String(),
+      };
+
+  factory WeatherInfo.fromJson(Map<String, dynamic> json) {
+    return WeatherInfo(
+      temperatureC: (json['temperatureC'] as num?)?.toDouble() ?? 26.0,
+      weatherCode: (json['weatherCode'] as num?)?.toInt() ?? 1,
+      label: json['label']?.toString() ?? '多云',
+      emoji: json['emoji']?.toString() ?? '⛅',
+      humidity: (json['humidity'] as num?)?.toInt() ?? 75,
+      rainHint: json['rainHint']?.toString() ?? '',
+      fetchedAt: DateTime.tryParse(json['fetchedAt']?.toString() ?? '') ??
+          DateTime.now(),
+    );
+  }
+}
+
+/// 宿舍电量记录条目
+class DormPowerLog {
+  const DormPowerLog({
+    required this.kwh,
+    required this.recordedAt,
+    this.note = '',
+  });
+
+  final double kwh;
+  final DateTime recordedAt;
+  final String note;
+
+  Map<String, dynamic> toJson() => {
+        'kwh': kwh,
+        'recordedAt': recordedAt.toIso8601String(),
+        'note': note,
+      };
+
+  factory DormPowerLog.fromJson(Map<String, dynamic> json) {
+    return DormPowerLog(
+      kwh: (json['kwh'] as num?)?.toDouble() ?? 0,
+      recordedAt: DateTime.tryParse(json['recordedAt']?.toString() ?? '') ??
+          DateTime.now(),
+      note: json['note']?.toString() ?? '',
+    );
+  }
+}
+
+/// 宿舍剩余电量状态（纯本地记录 + 智能日均推算，零逆向合规）
+class DormPowerState {
+  const DormPowerState({
+    required this.dormName,
+    required this.remainingKwh,
+    required this.dailyUsageKwh,
+    required this.lowAlertKwh,
+    required this.updatedAt,
+    this.history = const [],
+  });
+
+  final String dormName;
+  final double remainingKwh;
+  final double dailyUsageKwh;
+  final double lowAlertKwh;
+  final DateTime updatedAt;
+  final List<DormPowerLog> history;
+
+  int get estimatedDaysLeft {
+    if (remainingKwh <= 0) return 0;
+    if (dailyUsageKwh <= 0.1) return 30;
+    return (remainingKwh / dailyUsageKwh).floor().clamp(0, 99);
+  }
+
+  bool get isLow => remainingKwh <= lowAlertKwh;
+
+  DormPowerState copyWith({
+    String? dormName,
+    double? remainingKwh,
+    double? dailyUsageKwh,
+    double? lowAlertKwh,
+    DateTime? updatedAt,
+    List<DormPowerLog>? history,
+  }) {
+    return DormPowerState(
+      dormName: dormName ?? this.dormName,
+      remainingKwh: remainingKwh ?? this.remainingKwh,
+      dailyUsageKwh: dailyUsageKwh ?? this.dailyUsageKwh,
+      lowAlertKwh: lowAlertKwh ?? this.lowAlertKwh,
+      updatedAt: updatedAt ?? this.updatedAt,
+      history: history ?? this.history,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'dormName': dormName,
+        'remainingKwh': remainingKwh,
+        'dailyUsageKwh': dailyUsageKwh,
+        'lowAlertKwh': lowAlertKwh,
+        'updatedAt': updatedAt.toIso8601String(),
+        'history': history.map((e) => e.toJson()).toList(),
+      };
+
+  factory DormPowerState.fromJson(Map<String, dynamic> json) {
+    return DormPowerState(
+      dormName: json['dormName']?.toString() ?? '美兰 3栋 408',
+      remainingKwh: (json['remainingKwh'] as num?)?.toDouble() ?? 76.38,
+      dailyUsageKwh: (json['dailyUsageKwh'] as num?)?.toDouble() ?? 6.5,
+      lowAlertKwh: (json['lowAlertKwh'] as num?)?.toDouble() ?? 15.0,
+      updatedAt: DateTime.tryParse(json['updatedAt']?.toString() ?? '') ??
+          DateTime.now(),
+      history: (json['history'] as List? ?? [])
+          .map((e) => DormPowerLog.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList(),
+    );
+  }
+}
+
+/// 快递取件码 & 外卖柜取餐码条目
+class PickupItem {
+  const PickupItem({
+    required this.id,
+    required this.type, // 快递 / 外卖
+    required this.code,
+    required this.station,
+    required this.platform,
+    this.note = '',
+    this.pickedUp = false,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String type;
+  final String code;
+  final String station;
+  final String platform;
+  final String note;
+  final bool pickedUp;
+  final DateTime createdAt;
+
+  PickupItem copyWith({
+    String? id,
+    String? type,
+    String? code,
+    String? station,
+    String? platform,
+    String? note,
+    bool? pickedUp,
+    DateTime? createdAt,
+  }) {
+    return PickupItem(
+      id: id ?? this.id,
+      type: type ?? this.type,
+      code: code ?? this.code,
+      station: station ?? this.station,
+      platform: platform ?? this.platform,
+      note: note ?? this.note,
+      pickedUp: pickedUp ?? this.pickedUp,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'type': type,
+        'code': code,
+        'station': station,
+        'platform': platform,
+        'note': note,
+        'pickedUp': pickedUp,
+        'createdAt': createdAt.toIso8601String(),
+      };
+
+  factory PickupItem.fromJson(Map<String, dynamic> json) {
+    return PickupItem(
+      id: json['id']?.toString() ?? '',
+      type: json['type']?.toString() ?? '快递',
+      code: json['code']?.toString() ?? '',
+      station: json['station']?.toString() ?? '',
+      platform: json['platform']?.toString() ?? '菜鸟驿站',
+      note: json['note']?.toString() ?? '',
+      pickedUp: json['pickedUp'] == true,
+      createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ??
+          DateTime.now(),
+    );
+  }
+}
+
+/// 短信取件码 / 外卖柜取餐码智能提取器（纯本地正则解析）
+class PickupSmsParser {
+  static PickupItem? parse(String rawText) {
+    final text = rawText.trim();
+    if (text.isEmpty) return null;
+
+    final isTakeout = text.contains('外卖') ||
+        text.contains('美团') ||
+        text.contains('饿了么') ||
+        text.contains('取餐') ||
+        text.contains('餐柜');
+
+    String platform = isTakeout ? '外卖柜' : '菜鸟驿站';
+    if (text.contains('拼多多') || text.contains('多多买菜')) {
+      platform = '拼多多';
+    } else if (text.contains('淘宝') || text.contains('菜鸟')) {
+      platform = '菜鸟/淘宝';
+    } else if (text.contains('京东')) {
+      platform = '京东快递';
+    } else if (text.contains('顺丰')) {
+      platform = '顺丰速运';
+    } else if (text.contains('丰巢')) {
+      platform = '丰巢快递柜';
+    } else if (text.contains('美团')) {
+      platform = '美团外卖';
+    } else if (text.contains('饿了么')) {
+      platform = '饿了么';
+    }
+
+    // 优先匹配明确的取件码/取餐码/提货码/凭XX取件
+    String code = '';
+    final patterns = [
+      RegExp(r'(?:取件码|取货码|提货码|取餐码|开柜码|凭)[：:\s【\[]*([A-Za-z0-9]{1,4}(?:-[A-Za-z0-9]{1,6}){1,3}|[A-Za-z]?\d{4,8})'),
+      RegExp(r'\b(\d{1,3}-\d{1,2}-\d{3,5})\b'),
+      RegExp(r'([A-Z]\d{2,4}(?:-\d{1,3})?)'),
+      RegExp(r'(?<!\d)(\d{4,6})(?!\d)'),
+    ];
+    for (final p in patterns) {
+      final m = p.firstMatch(text);
+      if (m != null && (m.group(1)?.isNotEmpty ?? false)) {
+        code = m.group(1)!;
+        break;
+      }
+    }
+    if (code.isEmpty) return null;
+
+    // 尝试提取站点/柜号
+    String station = isTakeout ? '校门口外卖柜' : '校内快递驿站';
+    final stationMatch = RegExp(
+      r'((?:美兰|云龙|海科大|海南科技|南门|北门|正门|东门|西门|宿舍|\d+栋)?[^\s，。,.;；！!]{2,14}(?:菜鸟驿站|驿站|快递柜|外卖柜|取餐柜|丰巢|妈妈驿站|快递点|服务点))',
+    ).firstMatch(text);
+    if (stationMatch != null && (stationMatch.group(1)?.isNotEmpty ?? false)) {
+      station = stationMatch.group(1)!;
+    }
+
+    return PickupItem(
+      id: 'pk_${DateTime.now().millisecondsSinceEpoch}',
+      type: isTakeout ? '外卖' : '快递',
+      code: code,
+      station: station,
+      platform: platform,
+      note: text.length > 36 ? '${text.substring(0, 36)}...' : text,
+      createdAt: DateTime.now(),
+    );
+  }
+}
+
+/// 课表背景美化配置
+class TimetableBgConfig {
+  const TimetableBgConfig({
+    this.presetId = 'none', // none / ocean / sunset / sakura / forest / custom_url
+    this.imageUrl = '',
+    this.cardOpacity = 0.92,
+    this.overlayOpacity = 0.16,
+  });
+
+  final String presetId;
+  final String imageUrl;
+  final double cardOpacity;
+  final double overlayOpacity;
+
+  TimetableBgConfig copyWith({
+    String? presetId,
+    String? imageUrl,
+    double? cardOpacity,
+    double? overlayOpacity,
+  }) {
+    return TimetableBgConfig(
+      presetId: presetId ?? this.presetId,
+      imageUrl: imageUrl ?? this.imageUrl,
+      cardOpacity: cardOpacity ?? this.cardOpacity,
+      overlayOpacity: overlayOpacity ?? this.overlayOpacity,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'presetId': presetId,
+        'imageUrl': imageUrl,
+        'cardOpacity': cardOpacity,
+        'overlayOpacity': overlayOpacity,
+      };
+
+  factory TimetableBgConfig.fromJson(Map<String, dynamic> json) {
+    return TimetableBgConfig(
+      presetId: json['presetId']?.toString() ?? 'none',
+      imageUrl: json['imageUrl']?.toString() ?? '',
+      cardOpacity:
+          ((json['cardOpacity'] as num?)?.toDouble() ?? 0.92).clamp(0.55, 1.0),
+      overlayOpacity: ((json['overlayOpacity'] as num?)?.toDouble() ?? 0.16)
+          .clamp(0.0, 0.6),
+    );
+  }
+}
+
+/// 同班课表一键分享码编解码（HVUST-CLASS-V1:...）
+class TimetableShareCodec {
+  static const String prefix = 'HVUST-CLASS-V1:';
+
+  static String encode(List<CourseItem> courses) {
+    final compact = courses
+        .map((c) => {
+              'n': c.name,
+              't': c.teacher,
+              'l': c.location,
+              'd': c.dayOfWeek,
+              's': c.startPeriod,
+              'e': c.endPeriod,
+              'w': c.weeks,
+              'c': c.colorIndex,
+              'cr': c.credits,
+              if (c.note.isNotEmpty) 'nt': c.note,
+            })
+        .toList();
+    final bytes = utf8.encode(jsonEncode(compact));
+    return '$prefix${base64UrlEncode(bytes)}';
+  }
+
+  static List<CourseItem> decode(String raw) {
+    var trimmed = raw.trim();
+    final idx = trimmed.indexOf(prefix);
+    if (idx >= 0) {
+      trimmed = trimmed.substring(idx + prefix.length).trim();
+    }
+    // 清理可能混入的换行或空格
+    trimmed = trimmed.replaceAll(RegExp(r'\s+'), '');
+    final decodedStr = utf8.decode(base64Url.decode(trimmed));
+    final list = jsonDecode(decodedStr) as List;
+    int i = 1;
+    return list.map((item) {
+      final m = Map<String, dynamic>.from(item as Map);
+      return CourseItem(
+        id: 'share_${DateTime.now().millisecondsSinceEpoch}_${i++}',
+        name: m['n']?.toString() ?? '未命名课程',
+        teacher: m['t']?.toString() ?? '',
+        location: m['l']?.toString() ?? '',
+        dayOfWeek: (m['d'] as num?)?.toInt() ?? 1,
+        startPeriod: (m['s'] as num?)?.toInt() ?? 1,
+        endPeriod: (m['e'] as num?)?.toInt() ?? 2,
+        weeks: (m['w'] as List?)?.map((e) => (e as num).toInt()).toList() ??
+            List.generate(16, (k) => k + 1),
+        colorIndex: (m['c'] as num?)?.toInt() ?? 0,
+        credits: (m['cr'] as num?)?.toDouble() ?? 2.0,
+        note: m['nt']?.toString() ?? '',
+      );
+    }).toList();
+  }
+}
+
 /// 本地备份 JSON 编解码工具
 class BackupPayload {
   const BackupPayload({
@@ -391,6 +777,8 @@ class BackupPayload {
     required this.todos,
     required this.grades,
     required this.exams,
+    this.dormPower,
+    this.pickups = const [],
   });
 
   final String campusId;
@@ -399,11 +787,13 @@ class BackupPayload {
   final List<TodoItem> todos;
   final List<GradeItem> grades;
   final List<ExamItem> exams;
+  final DormPowerState? dormPower;
+  final List<PickupItem> pickups;
 
   String toPrettyJson() {
     return const JsonEncoder.withIndent('  ').convert({
       'app': 'hvust_class',
-      'version': 1,
+      'version': 2,
       'exportedAt': DateTime.now().toIso8601String(),
       'campusId': campusId,
       'semesterStartIso': semesterStartIso,
@@ -411,6 +801,8 @@ class BackupPayload {
       'todos': todos.map((e) => e.toJson()).toList(),
       'grades': grades.map((e) => e.toJson()).toList(),
       'exams': exams.map((e) => e.toJson()).toList(),
+      if (dormPower != null) 'dormPower': dormPower!.toJson(),
+      'pickups': pickups.map((e) => e.toJson()).toList(),
     });
   }
 
@@ -430,6 +822,14 @@ class BackupPayload {
           .toList(),
       exams: (map['exams'] as List? ?? [])
           .map((e) => ExamItem.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList(),
+      dormPower: map['dormPower'] is Map
+          ? DormPowerState.fromJson(
+              Map<String, dynamic>.from(map['dormPower'] as Map),
+            )
+          : null,
+      pickups: (map['pickups'] as List? ?? [])
+          .map((e) => PickupItem.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList(),
     );
   }

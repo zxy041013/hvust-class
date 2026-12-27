@@ -18,6 +18,12 @@ class StorageService {
   static const _kReminderEnabled = 'hvust_reminder_enabled_v1';
   static const _kReminderMinutes = 'hvust_reminder_minutes_v1';
   static const _kIsDemoData = 'hvust_is_demo_data_v1';
+  static const _kDormPower = 'hvust_dorm_power_v1';
+  static const _kPickups = 'hvust_pickups_v1';
+  static const _kWeatherCache = 'hvust_weather_cache_v1';
+  static const _kTimetableBg = 'hvust_timetable_bg_v1';
+  static const _kFocusDate = 'hvust_focus_date_v1';
+  static const _kFocusMinutes = 'hvust_focus_minutes_v1';
 
   SharedPreferences? _prefs;
 
@@ -162,5 +168,81 @@ class StorageService {
   Future<void> saveIsDemoData(bool value) async {
     final p = await _ensure();
     await p.setBool(_kIsDemoData, value);
+  }
+
+  Future<DormPowerState?> loadDormPower() async {
+    final p = await _ensure();
+    final raw = p.getString(_kDormPower);
+    if (raw == null) return null;
+    return DormPowerState.fromJson(
+      Map<String, dynamic>.from(jsonDecode(raw) as Map),
+    );
+  }
+
+  Future<void> saveDormPower(DormPowerState state) async {
+    final p = await _ensure();
+    await p.setString(_kDormPower, jsonEncode(state.toJson()));
+  }
+
+  Future<List<PickupItem>?> loadPickups() async {
+    final p = await _ensure();
+    final raw = p.getString(_kPickups);
+    if (raw == null) return null;
+    final list = jsonDecode(raw) as List;
+    return list
+        .map((e) => PickupItem.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList();
+  }
+
+  Future<void> savePickups(List<PickupItem> items) async {
+    final p = await _ensure();
+    await p.setString(
+      _kPickups,
+      jsonEncode(items.map((e) => e.toJson()).toList()),
+    );
+  }
+
+  Future<WeatherInfo?> loadWeatherCache() async {
+    final p = await _ensure();
+    final raw = p.getString(_kWeatherCache);
+    if (raw == null) return null;
+    return WeatherInfo.fromJson(
+      Map<String, dynamic>.from(jsonDecode(raw) as Map),
+    );
+  }
+
+  Future<void> saveWeatherCache(WeatherInfo info) async {
+    final p = await _ensure();
+    await p.setString(_kWeatherCache, jsonEncode(info.toJson()));
+  }
+
+  Future<TimetableBgConfig> loadTimetableBg() async {
+    final p = await _ensure();
+    final raw = p.getString(_kTimetableBg);
+    if (raw == null) return const TimetableBgConfig();
+    return TimetableBgConfig.fromJson(
+      Map<String, dynamic>.from(jsonDecode(raw) as Map),
+    );
+  }
+
+  Future<void> saveTimetableBg(TimetableBgConfig cfg) async {
+    final p = await _ensure();
+    await p.setString(_kTimetableBg, jsonEncode(cfg.toJson()));
+  }
+
+  Future<int> loadTodayFocusMinutes() async {
+    final p = await _ensure();
+    final now = DateTime.now();
+    final todayKey = '${now.year}-${now.month}-${now.day}';
+    if (p.getString(_kFocusDate) != todayKey) return 0;
+    return p.getInt(_kFocusMinutes) ?? 0;
+  }
+
+  Future<void> saveTodayFocusMinutes(int minutes) async {
+    final p = await _ensure();
+    final now = DateTime.now();
+    final todayKey = '${now.year}-${now.month}-${now.day}';
+    await p.setString(_kFocusDate, todayKey);
+    await p.setInt(_kFocusMinutes, minutes);
   }
 }

@@ -320,6 +320,76 @@ class HvustData {
     ];
   }
 
+  /// 默认宿舍电量示例状态（首次打开直观展示，用户可随时记录真实度数）
+  static DormPowerState demoDormPower() {
+    final now = DateTime.now();
+    return DormPowerState(
+      dormName: '美兰 3栋 408',
+      remainingKwh: 76.38,
+      dailyUsageKwh: 6.4,
+      lowAlertKwh: 15.0,
+      updatedAt: now.subtract(const Duration(hours: 2)),
+      history: [
+        DormPowerLog(
+          kwh: 76.38,
+          recordedAt: now.subtract(const Duration(hours: 2)),
+          note: '空调+电脑常规用电',
+        ),
+        DormPowerLog(
+          kwh: 89.20,
+          recordedAt: now.subtract(const Duration(days: 2)),
+          note: '周初抄表',
+        ),
+        DormPowerLog(
+          kwh: 102.50,
+          recordedAt: now.subtract(const Duration(days: 4)),
+          note: '充值 100 元后',
+        ),
+      ],
+    );
+  }
+
+  /// 默认待取快递 / 外卖示例（支持一键解析短信自动添加）
+  static List<PickupItem> demoPickups() {
+    final now = DateTime.now();
+    return [
+      PickupItem(
+        id: 'pk_demo_1',
+        type: '快递',
+        code: '12-3-4082',
+        station: '美兰校区菜鸟驿站',
+        platform: '菜鸟/淘宝',
+        note: '高数真题集与活页本',
+        createdAt: now.subtract(const Duration(hours: 3)),
+      ),
+      PickupItem(
+        id: 'pk_demo_2',
+        type: '外卖',
+        code: 'A206',
+        station: '正门外卖取餐柜',
+        platform: '美团外卖',
+        note: '冰镇老盐柠檬水 + 烤肉拌饭',
+        createdAt: now.subtract(const Duration(minutes: 25)),
+      ),
+    ];
+  }
+
+  /// 海科食堂 & 周边今天吃什么灵感池
+  static const List<(String, String, String)> canteenMenuPool = [
+    ('海南粉 + 卤汁', '一楼风味档口', '经典海口味，清爽开胃'),
+    ('后安粉汤', '一楼粉面区', '胡椒猪骨汤鲜香暖胃'),
+    ('椰奶清补凉 + 烤冷面', '食堂甜品/小吃窗口', '海口下午课后回血套餐'),
+    ('广式烧腊双拼饭', '二楼快餐窗口', '脆皮烧鸭配叉烧，稳妥不踩雷'),
+    ('脆皮鸡腿卤肉饭', '二楼盖浇饭', '分量足，满课日续命首选'),
+    ('番茄肥牛米线', '面食窗口', '酸甜浓汤，汤汁拌饭一绝'),
+    ('麻辣烫 / 麻辣香锅', '自选称重区', '想吃什么夹什么，配冰阔落'),
+    ('黄焖鸡米饭', '二楼砂锅窗口', '热气腾腾，下饭神器'),
+    ('铁板黑椒牛肉炒饭', '铁板窗口', '锅气十足，出餐快不排队'),
+    ('轻食鸡胸肉沙拉碗', '轻食窗口', '体测前/减脂期友好'),
+    ('糟粕醋海鲜粉', '海南特色窗口', '酸辣开胃，海科同学强烈安利'),
+    ('螺蛳粉加炸蛋', '风味米粉档口', '快乐碳水，吃完直接回寝室'),
+  ];
+
   /// 常见空教室离线参考池（支持按校区、教学楼、节次、座位数筛选）
   static const List<ClassroomInfo> classrooms = [
     ClassroomInfo(

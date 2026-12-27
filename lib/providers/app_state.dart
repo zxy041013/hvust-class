@@ -5,6 +5,7 @@ import '../models/models.dart';
 import '../services/home_widget_service.dart';
 import '../services/reminder_service.dart';
 import '../services/storage_service.dart';
+import '../services/weather_service.dart';
 
 class NextCourseInfo {
   const NextCourseInfo({
@@ -36,13 +37,16 @@ class AppState extends ChangeNotifier {
     StorageService? storage,
     ReminderService? reminders,
     HomeWidgetService? homeWidget,
+    WeatherService? weatherService,
   })  : _storage = storage ?? StorageService(),
         _reminders = reminders ?? ReminderService(),
-        _homeWidget = homeWidget ?? HomeWidgetService();
+        _homeWidget = homeWidget ?? HomeWidgetService(),
+        _weatherService = weatherService ?? WeatherService();
 
   final StorageService _storage;
   final ReminderService _reminders;
   final HomeWidgetService _homeWidget;
+  final WeatherService _weatherService;
 
   bool _loaded = false;
   bool _isDemoData = true;
@@ -53,6 +57,12 @@ class AppState extends ChangeNotifier {
   int _selectedWeek = 1;
   bool _reminderEnabled = false;
   int _reminderMinutes = 15;
+  WeatherInfo? _weather;
+  bool _weatherLoading = false;
+  DormPowerState _dormPower = HvustData.demoDormPower();
+  List<PickupItem> _pickups = [];
+  TimetableBgConfig _timetableBg = const TimetableBgConfig();
+  int _focusMinutesToday = 0;
 
   List<CourseItem> _courses = [];
   List<TodoItem> _todos = [];
@@ -68,6 +78,13 @@ class AppState extends ChangeNotifier {
   int get selectedWeek => _selectedWeek;
   bool get reminderEnabled => _reminderEnabled;
   int get reminderMinutes => _reminderMinutes;
+  WeatherInfo? get weather => _weather;
+  bool get weatherLoading => _weatherLoading;
+  DormPowerState get dormPower => _dormPower;
+  List<PickupItem> get pickups => List.unmodifiable(_pickups);
+  int get pendingPickupsCount => _pickups.where((p) => !p.pickedUp).length;
+  TimetableBgConfig get timetableBg => _timetableBg;
+  int get focusMinutesToday => _focusMinutesToday;
   List<CourseItem> get courses => List.unmodifiable(_courses);
   List<TodoItem> get todos => List.unmodifiable(_todos);
   List<GradeItem> get grades => List.unmodifiable(_grades);
@@ -105,12 +122,19 @@ class AppState extends ChangeNotifier {
     _todos = await _storage.loadTodos() ?? HvustData.demoTodos();
     _grades = await _storage.loadGrades() ?? HvustData.demoGrades();
     _exams = await _storage.loadExams() ?? HvustData.demoExams();
+    _dormPower = await _storage.loadDormPower() ?? HvustData.demoDormPower();
+    _pickups = await _storage.loadPickups() ?? HvustData.demoPickups();
+    _weather = await _storage.loadWeatherCache();
+    _timetableBg = await _storage.loadTimetableBg();
+    _focusMinutesToday = await _storage.loadTodayFocusMinutes();
 
     _selectedWeek = currentWeek;
     _loaded = true;
     notifyListeners();
 
     await _syncSideEffects();
+    // 异步静默刷新海口实时天气，不阻塞首屏启动
+    refreshWeather();
   }
 
   List<CourseItem> coursesForWeek(int week) {
@@ -218,6 +242,111 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     await _storage.saveCampus(campus);
     await _syncSideEffects();
+    refreshWeather();
+  }
+
+  Future<void> refreshWeather() async {
+    if (_weatherLoading) return;
+    _weatherLoading = true;
+    notifyListeners();
+    final fetched = await _weatherService.fetchForCampus(_campus);
+    _weatherLoading = false;
+    if (fetched != null) {
+      _weather = fetched;
+      await _storage.saveWeatherCache(fetched);
+    }
+    notifyListeners();
+  }
+
+  Future<void> updateDormPower({
+    String? dormName,
+    double? remainingKwh,
+    double? dailyUsageKwh,
+    double? lowAlertKwh,
+    String note = '',
+  }) async {
+    final now = DateTime.now();
+    final nextKwh = remainingKwh ?? _dormPower.remainingKwh;
+    var nextDaily = dailyUsageKwh ?? _dormPower.dailyUsageKwh;
+    final history = List<DormPowerLog>.of(_dormPower.history);
+
+    if (remainingKwh != null) {
+      // 如果电量较上次下降且间隔超过 6 小时，自动平滑估算日均耗电量
+      if (history.isNotEmpty) {
+        final last = history.first;
+        final hours = now.difference(last.recordedAt).inMinutes / 60.0;
+        if (hours >= 6 && last.kwh > remainingKwh) {
+          final estimated = (last.kwh - remainingKwh) / (hours / 24.0);
+          if (estimated > 0.2 && estimated < 80) {
+            nextDaily = double.parse(estimated.toStringAsFixed(1));
+          }
+        }
+      }
+      history.insert(
+        0,
+        DormPowerLog(
+          kwh: remainingKwh,
+          recordedAt: now,
+          note: note.isEmpty ? '更新电量' : note,
+        ),
+      );
+      if (history.length > 20) history.removeRange(20, history.length);
+    }
+
+    _dormPower = _dormPower.copyWith(
+      dormName: dormName,
+      remainingKwh: nextKwh,
+      dailyUsageKwh: nextDaily,
+      lowAlertKwh: lowAlertKwh,
+      updatedAt: now,
+      history: history,
+    );
+    notifyListeners();
+    await _storage.saveDormPower(_dormPower);
+  }
+
+  Future<void> addPickup(PickupItem item) async {
+    _pickups.insert(0, item);
+    notifyListeners();
+    await _storage.savePickups(_pickups);
+  }
+
+  Future<void> togglePickup(String id) async {
+    final idx = _pickups.indexWhere((p) => p.id == id);
+    if (idx < 0) return;
+    _pickups[idx] = _pickups[idx].copyWith(pickedUp: !_pickups[idx].pickedUp);
+    notifyListeners();
+    await _storage.savePickups(_pickups);
+  }
+
+  Future<void> deletePickup(String id) async {
+    _pickups.removeWhere((p) => p.id == id);
+    notifyListeners();
+    await _storage.savePickups(_pickups);
+  }
+
+  Future<void> setTimetableBg(TimetableBgConfig cfg) async {
+    _timetableBg = cfg;
+    notifyListeners();
+    await _storage.saveTimetableBg(cfg);
+  }
+
+  Future<void> addFocusMinutes(int minutes) async {
+    if (minutes <= 0) return;
+    _focusMinutesToday += minutes;
+    notifyListeners();
+    await _storage.saveTodayFocusMinutes(_focusMinutesToday);
+  }
+
+  String exportTimetableShareCode() => TimetableShareCodec.encode(_courses);
+
+  Future<int> importTimetableShareCode(String code) async {
+    final decoded = TimetableShareCodec.decode(code);
+    if (decoded.isEmpty) {
+      throw const FormatException('分享码中未包含有效课程');
+    }
+    await replaceCourses(decoded, markAsPersonal: true);
+    return decoded.length;
   }
 
   Future<void> setSemesterStartMonday(DateTime date) async {
@@ -302,9 +431,21 @@ class AppState extends ChangeNotifier {
     await _storage.saveGrades(_grades);
   }
 
+  Future<void> replaceGrades(List<GradeItem> items) async {
+    _grades = List.of(items);
+    notifyListeners();
+    await _storage.saveGrades(_grades);
+  }
+
   Future<void> addExam(ExamItem item) async {
     _exams.add(item);
     _exams.sort((a, b) => a.dateTime.compareTo(b.dateTime));
+    notifyListeners();
+    await _storage.saveExams(_exams);
+  }
+
+  Future<void> replaceExams(List<ExamItem> items) async {
+    _exams = List.of(items)..sort((a, b) => a.dateTime.compareTo(b.dateTime));
     notifyListeners();
     await _storage.saveExams(_exams);
   }
@@ -341,6 +482,8 @@ class AppState extends ChangeNotifier {
       todos: _todos,
       grades: _grades,
       exams: _exams,
+      dormPower: _dormPower,
+      pickups: _pickups,
     ).toPrettyJson();
   }
 
@@ -356,6 +499,8 @@ class AppState extends ChangeNotifier {
     _todos = payload.todos;
     if (payload.grades.isNotEmpty) _grades = payload.grades;
     if (payload.exams.isNotEmpty) _exams = payload.exams;
+    if (payload.dormPower != null) _dormPower = payload.dormPower!;
+    if (payload.pickups.isNotEmpty) _pickups = payload.pickups;
     _selectedWeek = currentWeek;
     notifyListeners();
 
@@ -365,6 +510,8 @@ class AppState extends ChangeNotifier {
     await _storage.saveTodos(_todos);
     await _storage.saveGrades(_grades);
     await _storage.saveExams(_exams);
+    await _storage.saveDormPower(_dormPower);
+    await _storage.savePickups(_pickups);
     await _storage.saveIsDemoData(_isDemoData);
     await _syncSideEffects();
   }

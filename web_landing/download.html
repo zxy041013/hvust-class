@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>海科课表 · HVUST Class — 海南科技职业大学校园课表与离线工具箱</title>
+  <meta name="description" content="海南科技职业大学专属开源校园 App：下节课倒计时、彩色周课表、青果教务本地导入、海口实时天气、宿舍电量、快递外卖取件码、离线双校区地图、六套主题深浅随心。免费、开源、无广告。" />
+  <style>
+    :root {
+      --bg: #f6f8fc;
+      --surface: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --primary: #2563eb;
+      --primary-soft: #dbeafe;
+      --accent: #f97316;
+      --border: rgba(15, 23, 42, 0.08);
+      --radius: 22px;
+      --shadow: 0 18px 45px rgba(15, 23, 42, 0.08);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1120;
+        --surface: #111827;
+        --text: #f8fafc;
+        --muted: #94a3b8;
+        --primary: #3b82f6;
+        --primary-soft: rgba(59, 130, 246, 0.18);
+        --border: rgba(255, 255, 255, 0.08);
+        --shadow: 0 18px 45px rgba(0, 0, 0, 0.35);
+      }
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background:
+        radial-gradient(circle at 12% 10%, rgba(56, 189, 248, 0.16), transparent 36%),
+        radial-gradient(circle at 88% 12%, rgba(249, 115, 22, 0.14), transparent 34%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+    .container { max-width: 1040px; margin: 0 auto; padding: 28px 20px 64px; }
+    .nav {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 36px; gap: 12px; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 18px; }
+    .logo {
+      width: 44px; height: 44px; border-radius: 14px;
+      background: linear-gradient(135deg, #fb923c, #f97316);
+      display: grid; place-items: center; font-size: 24px;
+      box-shadow: 0 8px 20px rgba(249, 115, 22, 0.28);
+    }
+    .nav-links { display: flex; gap: 10px; align-items: center; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 700;
+      text-decoration: none; color: var(--text); background: var(--surface);
+      border: 1px solid var(--border);
+    }
+    .hero {
+      display: grid; grid-template-columns: 1.25fr 0.9fr; gap: 28px;
+      align-items: center; margin-bottom: 44px;
+    }
+    @media (max-width: 820px) { .hero { grid-template-columns: 1fr; } }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .badge {
+      padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      background: var(--primary-soft); color: var(--primary);
+    }
+    .badge.green { background: rgba(16, 185, 129, 0.16); color: #10b981; }
+    .badge.orange { background: rgba(249, 115, 22, 0.16); color: #f97316; }
+    h1 { font-size: clamp(30px, 5vw, 46px); line-height: 1.18; font-weight: 900; letter-spacing: -0.02em; margin-bottom: 14px; }
+    .lead { font-size: 16px; color: var(--muted); margin-bottom: 24px; }
+    .cta-group { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 13px 20px; border-radius: 14px; font-weight: 800; font-size: 15px;
+      text-decoration: none; transition: transform .15s ease, box-shadow .15s ease;
+      cursor: pointer; border: none;
+    }
+    .btn:hover { transform: translateY(-2px); }
+    .btn-primary {
+      background: linear-gradient(135deg, #2563eb, #4f46e5); color: #fff;
+      box-shadow: 0 12px 26px rgba(37, 99, 235, 0.30);
+    }
+    .btn-web {
+      background: linear-gradient(135deg, #f97316, #ec4899); color: #fff;
+      box-shadow: 0 12px 26px rgba(249, 115, 22, 0.26);
+    }
+    .btn-secondary {
+      background: var(--surface); color: var(--text); border: 1px solid var(--border);
+    }
+    .sub-downloads { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--muted); }
+    .sub-downloads a { color: var(--primary); font-weight: 700; text-decoration: none; }
+    .qr-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 26px; text-align: center;
+      box-shadow: var(--shadow);
+    }
+    .qr-box {
+      width: 196px; height: 196px; margin: 14px auto; padding: 12px;
+      border-radius: 18px; background: #fff; display: grid; place-items: center;
+      border: 1px solid rgba(15, 23, 42, 0.08);
+    }
+    .qr-box svg, .qr-box img { width: 100%; height: 100%; display: block; }
+    .qr-title { font-weight: 800; font-size: 17px; }
+    .qr-sub { font-size: 13px; color: var(--muted); }
+    .section-title { font-size: 22px; font-weight: 900; margin: 10px 0 16px; }
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 14px; margin-bottom: 36px;
+    }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 18px; padding: 18px; box-shadow: 0 6px 20px rgba(15, 23, 42, 0.04);
+    }
+    .card-ico { font-size: 26px; margin-bottom: 8px; }
+    .card h3 { font-size: 16px; font-weight: 800; margin-bottom: 6px; }
+    .card p { font-size: 13.5px; color: var(--muted); }
+    .footer {
+      text-align: center; font-size: 13px; color: var(--muted);
+      border-top: 1px solid var(--border); padding-top: 22px;
+    }
+    .footer a { color: var(--primary); text-decoration: none; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <nav class="nav">
+      <div class="brand">
+        <div class="logo">🐱</div>
+        <div>
+          <div>海科课表 · HVUST Class</div>
+          <div style="font-size:12px;color:var(--muted);font-weight:600;">海南科技职业大学专属开源助手</div>
+        </div>
+      </div>
+      <div class="nav-links">
+        <a class="pill" href="./">🌐 网页在线体验</a>
+        <a class="pill" href="https://github.com/zxy041013/hvust-class" target="_blank" rel="noopener">GitHub 开源仓库</a>
+      </div>
+    </nav>
+
+    <section class="hero">
+      <div>
+        <div class="badges">
+          <span class="badge">v1.1.0 正式版</span>
+          <span class="badge green">纯本地 · 零密码收集</span>
+          <span class="badge orange">免费 · 开源 · 无广告</span>
+        </div>
+        <h1>为海科同学打造的<br />高颜值校园课表 App</h1>
+        <p class="lead">
+          美兰 / 云龙双校区专属适配。集成下节课倒计时、海口实时天气、青果教务网页本地导入（课表/成绩/考试）、宿舍电量监控、快递外卖取件码智能识别、离线双校区地图、自习番茄钟与六套 Material 3 主题。
+        </p>
+
+        <div class="cta-group">
+          <a class="btn btn-primary" href="https://github.com/zxy041013/hvust-class/releases/latest/download/hvust-class-android-arm64.apk">
+            📱 下载 Android 安装包 (推荐)
+          </a>
+          <a class="btn btn-web" href="./">
+            🚀 立即打开网页体验版
+          </a>
+        </div>
+
+        <div class="sub-downloads">
+          <span>其他版本：</span>
+          <a href="https://github.com/zxy041013/hvust-class/releases/latest/download/hvust-class-android-universal.apk">Android 通用包</a>
+          <span>·</span>
+          <a href="https://github.com/zxy041013/hvust-class/releases/latest/download/hvust-class-ios-unsigned.ipa">iOS 自签包 (.ipa)</a>
+          <span>·</span>
+          <a href="https://github.com/zxy041013/hvust-class/releases" target="_blank" rel="noopener">全部历史版本</a>
+        </div>
+      </div>
+
+      <div class="qr-card">
+        <div class="qr-title">手机扫码 · 立即下载或体验</div>
+        <div class="qr-sub">微信/浏览器扫描打开本页或直接体验网页版</div>
+        <div class="qr-box" id="qr-container">
+          <span style="font-size:12px;color:#64748b;">二维码生成中...</span>
+        </div>
+        <div class="qr-sub" style="margin-top:8px;">
+          Android 支持直接安装 · iOS 支持 AltStore / SideStore / TrollStore 自签
+        </div>
+      </div>
+    </section>
+
+    <h2 class="section-title">核心功能一览</h2>
+    <section class="grid">
+      <div class="card">
+        <div class="card-ico">⏱️</div>
+        <h3>下节课倒计时 + 海口天气</h3>
+        <p>首页实时展示美兰/云龙校区温度、热带阵雨提醒、下节课教室与倒计时、今日日程和作业待办。</p>
+      </div>
+      <div class="card">
+        <div class="card-ico">📅</div>
+        <h3>彩色周课表 · 背景 &amp; 分享码</h3>
+        <p>1–10 节彩色网格课表，支持自定义壁纸渐变与透明度、同班课表分享码一键同步、导出 .ics 日历。</p>
+      </div>
+      <div class="card">
+        <div class="card-ico">🔐</div>
+        <h3>青果教务网页本地导入</h3>
+        <p>直连官方 jwxt.hnkjedu.cn，本人手动登录后在手机本地提取课表、成绩单与考试安排，不逆向不存密码。</p>
+      </div>
+      <div class="card">
+        <div class="card-ico">⚡</div>
+        <h3>宿舍电量监控卡片</h3>
+        <p>大号数字直观显示剩余度数，自动根据记录估算日均用电与可用天数，低电量醒目提醒。</p>
+      </div>
+      <div class="card">
+        <div class="card-ico">📦</div>
+        <h3>快递 &amp; 外卖柜智能提码</h3>
+        <p>粘贴菜鸟、淘宝、拼多多、美团/饿了么取件短信，自动识别取件码与驿站位置，下课顺路一键取件。</p>
+      </div>
+      <div class="card">
+        <div class="card-ico">🗺️</div>
+        <h3>美兰 &amp; 云龙离线校园地图</h3>
+        <p>支持双指缩放查看教学楼、海事大楼、崇实楼、图书馆、食堂与快递点，外加空教室筛选与校历倒计时。</p>
+      </div>
+      <div class="card">
+        <div class="card-ico">🍅</div>
+        <h3>自习番茄钟 &amp; 今天吃什么</h3>
+        <p>图书馆专注计时统计今日学习时长，还有海科食堂干饭随机抽签，专治选择困难症。</p>
+      </div>
+      <div class="card">
+        <div class="card-ico">🎨</div>
+        <h3>六套主题 · 深浅随心 + 小组件</h3>
+        <p>奶油橘猫、薄荷椰林、樱花校园、江东晴空、香芋晚霞、极简黑白 6 套 M3 主题，支持本地桌面小组件与课前提醒。</p>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <p>
+        非官方声明：海科课表（HVUST Class）为第三方免费开源个人项目，与海南科技职业大学官方无隶属关系。所有数据纯本地存储，无自建后端。
+      </p>
+      <p style="margin-top:6px;">
+        <a href="./">网页预览</a> ·
+        <a href="https://github.com/zxy041013/hvust-class" target="_blank" rel="noopener">开源代码</a> ·
+        <a href="https://github.com/zxy041013/hvust-class/releases" target="_blank" rel="noopener">下载安装包</a>
+      </p>
+    </footer>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <script>
+    (function () {
+      var targetUrl = window.location.href;
+      var box = document.getElementById('qr-container');
+      try {
+        if (typeof qrcode === 'function') {
+          var qr = qrcode(0, 'M');
+          qr.addData(targetUrl);
+          qr.make();
+          box.innerHTML = qr.createSvgTag({ scalable: true, margin: 2 });
+          return;
+        }
+      } catch (e) {}
+      box.innerHTML =
+        '<img alt="扫码下载" src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=' +
+        encodeURIComponent(targetUrl) +
+        '" />';
+    })();
+  </script>
+</body>
+</html>

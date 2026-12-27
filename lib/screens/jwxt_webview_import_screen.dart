@@ -8,17 +8,32 @@ import '../providers/app_state.dart';
 import '../services/kingosoft_parser.dart';
 import '../widgets/common_widgets.dart';
 
-/// 合规的“官方网页辅助手动导入”页面
+enum JwxtImportMode {
+  timetable('提取课表', '个人课表'),
+  grades('提取成绩', '成绩查询'),
+  exams('提取考试', '考试安排');
+
+  const JwxtImportMode(this.buttonLabel, this.pageHint);
+  final String buttonLabel;
+  final String pageHint;
+}
+
+/// 合规的“官方网页辅助手动导入”页面（支持课表 + 成绩 + 考试安排三合一）
 ///
 /// 流程：
 /// 1. 在内嵌浏览器中打开海南科技职业大学官方教务入口（jwxt.hnkjedu.cn）；
-/// 2. 由用户自己手动输入学号、密码和验证码登录，并点进“个人课表”页面；
-/// 3. 点击底部“提取当前页面课表”，在手机本地读取已渲染表格并预览确认；
+/// 2. 由用户自己手动输入学号、密码和验证码登录，并点进对应页面；
+/// 3. 选择下方导入模式（课表 / 成绩 / 考试）并点击提取，仅在手机本地读取已渲染表格并预览确认；
 /// 4. 全程零服务器中转、绝不读取或存储密码、不做任何后台轮询。
 class JwxtWebViewImportScreen extends StatefulWidget {
-  const JwxtWebViewImportScreen({super.key, required this.state});
+  const JwxtWebViewImportScreen({
+    super.key,
+    required this.state,
+    this.initialMode = JwxtImportMode.timetable,
+  });
 
   final AppState state;
+  final JwxtImportMode initialMode;
 
   @override
   State<JwxtWebViewImportScreen> createState() =>
@@ -30,10 +45,12 @@ class _JwxtWebViewImportScreenState extends State<JwxtWebViewImportScreen> {
   double _progress = 0;
   String _currentUrl = HvustData.jwxtLoginUrl;
   bool _extracting = false;
+  late JwxtImportMode _mode;
 
   @override
   void initState() {
     super.initState();
+    _mode = widget.initialMode;
     if (!kIsWeb) {
       _controller = WebViewController()
         ..setJavaScriptMode(JavaScriptMode.unrestricted)
@@ -55,11 +72,30 @@ class _JwxtWebViewImportScreenState extends State<JwxtWebViewImportScreen> {
     if (_controller == null || _extracting) return;
     setState(() => _extracting = true);
     try {
-      final raw = await _controller!
-          .runJavaScriptReturningResult(KingosoftParser.extractTableJs);
-      final result = KingosoftParser.parseWebViewPayload(raw.toString());
-      if (!mounted) return;
-      _showParseResultSheet(result);
+      switch (_mode) {
+        case JwxtImportMode.timetable:
+          final raw = await _controller!
+              .runJavaScriptReturningResult(KingosoftParser.extractTableJs);
+          final result = KingosoftParser.parseWebViewPayload(raw.toString());
+          if (!mounted) return;
+          _showCourseResultSheet(result);
+        case JwxtImportMode.grades:
+          final raw = await _controller!.runJavaScriptReturningResult(
+            KingosoftParser.extractGenericTableJs,
+          );
+          final result =
+              KingosoftParser.parseGradesWebViewPayload(raw.toString());
+          if (!mounted) return;
+          _showGradeResultSheet(result);
+        case JwxtImportMode.exams:
+          final raw = await _controller!.runJavaScriptReturningResult(
+            KingosoftParser.extractGenericTableJs,
+          );
+          final result =
+              KingosoftParser.parseExamsWebViewPayload(raw.toString());
+          if (!mounted) return;
+          _showExamResultSheet(result);
+      }
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -70,7 +106,7 @@ class _JwxtWebViewImportScreenState extends State<JwxtWebViewImportScreen> {
     }
   }
 
-  void _showParseResultSheet(ParseResult result) {
+  void _showCourseResultSheet(ParseResult result) {
     final cs = Theme.of(context).colorScheme;
     showModalBottomSheet<void>(
       context: context,
@@ -79,7 +115,7 @@ class _JwxtWebViewImportScreenState extends State<JwxtWebViewImportScreen> {
       builder: (ctx) {
         return DraggableScrollableSheet(
           expand: false,
-          initialChildSize: result.courses.isEmpty ? 0.36 : 0.65,
+          initialChildSize: result.courses.isEmpty ? 0.38 : 0.65,
           maxChildSize: 0.85,
           builder: (ctx, scrollCtrl) {
             return Padding(
@@ -88,7 +124,7 @@ class _JwxtWebViewImportScreenState extends State<JwxtWebViewImportScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    result.courses.isEmpty ? '未识别到课表' : '预览解析结果',
+                    result.courses.isEmpty ? '未识别到课表' : '预览课表解析结果',
                     style: Theme.of(ctx).textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.w800,
                         ),
@@ -133,28 +169,8 @@ class _JwxtWebViewImportScreenState extends State<JwxtWebViewImportScreen> {
                         },
                       ),
                     )
-                  else if (result.rawDebugSnapshot.isNotEmpty) ...[
-                    const Spacer(),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: () async {
-                          await Clipboard.setData(
-                            ClipboardData(text: result.rawDebugSnapshot),
-                          );
-                          if (!ctx.mounted) return;
-                          Navigator.pop(ctx);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('已复制表格结构，可在电脑端发给 AI 快速微调解析规则'),
-                            ),
-                          );
-                        },
-                        icon: const Icon(Icons.bug_report_outlined),
-                        label: const Text('复制表格结构用于精准适配'),
-                      ),
-                    ),
-                  ],
+                  else if (result.rawDebugSnapshot.isNotEmpty)
+                    _buildDebugCopyButton(ctx, result.rawDebugSnapshot),
                   const SizedBox(height: 12),
                   if (result.courses.isNotEmpty)
                     SizedBox(
@@ -186,6 +202,236 @@ class _JwxtWebViewImportScreenState extends State<JwxtWebViewImportScreen> {
     );
   }
 
+  void _showGradeResultSheet(GradeParseResult result) {
+    final cs = Theme.of(context).colorScheme;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) {
+        return DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: result.grades.isEmpty ? 0.38 : 0.65,
+          maxChildSize: 0.85,
+          builder: (ctx, scrollCtrl) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    result.grades.isEmpty ? '未识别到成绩单' : '预览成绩解析结果',
+                    style: Theme.of(ctx).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    result.message,
+                    style: TextStyle(color: cs.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 12),
+                  if (result.grades.isNotEmpty)
+                    Expanded(
+                      child: ListView.separated(
+                        controller: scrollCtrl,
+                        itemCount: result.grades.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                        itemBuilder: (_, i) {
+                          final g = result.grades[i];
+                          return AppSurfaceCard(
+                            padding: const EdgeInsets.all(12),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        g.courseName,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                      Text(
+                                        '${g.term} · ${g.credits}学分 · 绩点 ${g.gpa}',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: cs.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Text(
+                                  g.score.toStringAsFixed(0),
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w900,
+                                    color: cs.primary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    )
+                  else if (result.rawDebugSnapshot.isNotEmpty)
+                    _buildDebugCopyButton(ctx, result.rawDebugSnapshot),
+                  const SizedBox(height: 12),
+                  if (result.grades.isNotEmpty)
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: () async {
+                          await widget.state.replaceGrades(result.grades);
+                          if (!ctx.mounted) return;
+                          Navigator.pop(ctx);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                '已导入 ${result.grades.length} 条成绩并重新计算 GPA！',
+                              ),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.check_circle_outline_rounded),
+                        label: const Text('确认覆盖导入到本地成绩单'),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _showExamResultSheet(ExamParseResult result) {
+    final cs = Theme.of(context).colorScheme;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) {
+        return DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: result.exams.isEmpty ? 0.38 : 0.65,
+          maxChildSize: 0.85,
+          builder: (ctx, scrollCtrl) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    result.exams.isEmpty ? '未识别到考试安排' : '预览考试解析结果',
+                    style: Theme.of(ctx).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    result.message,
+                    style: TextStyle(color: cs.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 12),
+                  if (result.exams.isNotEmpty)
+                    Expanded(
+                      child: ListView.separated(
+                        controller: scrollCtrl,
+                        itemCount: result.exams.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                        itemBuilder: (_, i) {
+                          final ex = result.exams[i];
+                          final dt = ex.dateTime;
+                          return AppSurfaceCard(
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  ex.courseName,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')} '
+                                  '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')} · ${ex.location} · 座位 ${ex.seatNumber}',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    )
+                  else if (result.rawDebugSnapshot.isNotEmpty)
+                    _buildDebugCopyButton(ctx, result.rawDebugSnapshot),
+                  const SizedBox(height: 12),
+                  if (result.exams.isNotEmpty)
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: () async {
+                          await widget.state.replaceExams(result.exams);
+                          if (!ctx.mounted) return;
+                          Navigator.pop(ctx);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                '已导入 ${result.exams.length} 场考试安排！',
+                              ),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.check_circle_outline_rounded),
+                        label: const Text('确认覆盖导入到考试倒计时'),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildDebugCopyButton(BuildContext ctx, String snapshot) {
+    return Expanded(
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        child: SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: snapshot));
+              if (!ctx.mounted) return;
+              Navigator.pop(ctx);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('已复制表格结构，可在电脑端发给 AI 快速微调解析规则'),
+                ),
+              );
+            },
+            icon: const Icon(Icons.bug_report_outlined),
+            label: const Text('复制表格结构用于精准适配'),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -200,11 +446,11 @@ class _JwxtWebViewImportScreenState extends State<JwxtWebViewImportScreen> {
               showDialog<void>(
                 context: context,
                 builder: (ctx) => AlertDialog(
-                  title: const Text('三步安全导入课表'),
+                  title: const Text('三步安全导入（课表 / 成绩 / 考试）'),
                   content: const Text(
                     '1. 在下方海南科技职业大学官方教务页（jwxt.hnkjedu.cn）中，手动输入你自己的学号、密码和验证码登录。\n\n'
-                    '2. 登录后在菜单中点开【教学安排 → 个人课表】（确认表格里显示了星期一至星期日的课程）。\n\n'
-                    '3. 点击底部「提取当前页面课表」按钮，App 仅在手机本地读取当前页面课程并缓存，绝不上传或记录密码。',
+                    '2. 登录后打开【个人课表】、【成绩查询】或【考试安排】任意一个页面。\n\n'
+                    '3. 在底部切换对应模式并点击「提取」，App 仅在手机本地读取当前页面表格，绝不上传或记录密码。',
                   ),
                   actions: [
                     FilledButton(
@@ -273,7 +519,7 @@ class _JwxtWebViewImportScreenState extends State<JwxtWebViewImportScreen> {
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              '受浏览器跨域限制，Web 预览版无法嵌入学校教务页。请在打包后的 APK / IPA 上打开此页面登录 jwxt.hnkjedu.cn 一键提取课表。',
+                              '受浏览器跨域限制，Web 预览版无法嵌入学校教务页。请在打包后的 APK / IPA 上打开此页面，一次登录即可本地提取个人课表、成绩单与考试安排。',
                               textAlign: TextAlign.center,
                               style: TextStyle(color: cs.onSurfaceVariant),
                             ),
@@ -285,48 +531,84 @@ class _JwxtWebViewImportScreenState extends State<JwxtWebViewImportScreen> {
                 : WebViewWidget(controller: _controller!),
           ),
 
-          // 底部操作栏
+          // 底部模式切换 + 操作栏
           SafeArea(
             top: false,
             child: Container(
-              padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
+              padding: const EdgeInsets.fromLTRB(12, 8, 14, 10),
               decoration: BoxDecoration(
                 color: cs.surface,
                 border: Border(
                   top: BorderSide(color: cs.outlineVariant.withAlpha(80)),
                 ),
               ),
-              child: Row(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  IconButton(
-                    tooltip: '后退',
-                    onPressed: () async {
-                      if (await _controller?.canGoBack() ?? false) {
-                        await _controller?.goBack();
-                      }
-                    },
-                    icon: const Icon(Icons.arrow_back_rounded),
-                  ),
-                  IconButton(
-                    tooltip: '刷新',
-                    onPressed: () => _controller?.reload(),
-                    icon: const Icon(Icons.refresh_rounded),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: kIsWeb || _extracting
-                          ? null
-                          : _extractFromCurrentPage,
-                      icon: _extracting
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.download_done_rounded),
-                      label: Text(_extracting ? '正在解析课表...' : '提取当前页面课表'),
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<JwxtImportMode>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(
+                          value: JwxtImportMode.timetable,
+                          label: Text('课表'),
+                          icon: Icon(Icons.calendar_view_week_rounded, size: 16),
+                        ),
+                        ButtonSegment(
+                          value: JwxtImportMode.grades,
+                          label: Text('成绩'),
+                          icon: Icon(Icons.grade_rounded, size: 16),
+                        ),
+                        ButtonSegment(
+                          value: JwxtImportMode.exams,
+                          label: Text('考试'),
+                          icon: Icon(Icons.event_note_rounded, size: 16),
+                        ),
+                      ],
+                      selected: {_mode},
+                      onSelectionChanged: (s) => setState(() => _mode = s.first),
                     ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      IconButton(
+                        tooltip: '后退',
+                        onPressed: () async {
+                          if (await _controller?.canGoBack() ?? false) {
+                            await _controller?.goBack();
+                          }
+                        },
+                        icon: const Icon(Icons.arrow_back_rounded),
+                      ),
+                      IconButton(
+                        tooltip: '刷新',
+                        onPressed: () => _controller?.reload(),
+                        icon: const Icon(Icons.refresh_rounded),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: kIsWeb || _extracting
+                              ? null
+                              : _extractFromCurrentPage,
+                          icon: _extracting
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child:
+                                      CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.download_done_rounded),
+                          label: Text(
+                            _extracting
+                                ? '正在解析${_mode.pageHint}...'
+                                : '${_mode.buttonLabel}（当前页）',
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),

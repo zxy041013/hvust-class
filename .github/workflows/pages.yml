@@ -42,6 +42,7 @@ jobs:
       - name: Build Flutter Web release
         run: |
           flutter build web --release --base-href "/hvust-class/"
+          cp web_landing/download.html build/web/download.html
           cp build/web/index.html build/web/404.html
           touch build/web/.nojekyll
       - uses: actions/upload-pages-artifact@v3

@@ -453,6 +453,302 @@ class KingosoftParser {
     buf.writeln('END:VCALENDAR');
     return buf.toString();
   }
+
+  /// 注入到 WebView 的只读 JS 脚本：扫描当前页面（含同源 iframe）中的成绩单或考试安排表格
+  static const String extractGenericTableJs = r'''
+(function() {
+  function collectAllTables(doc) {
+    var results = [];
+    if (!doc) return results;
+    try {
+      var tables = doc.querySelectorAll('table');
+      for (var i = 0; i < tables.length; i++) {
+        var t = tables[i];
+        var rows = [];
+        var trs = t.querySelectorAll('tr');
+        for (var r = 0; r < trs.length; r++) {
+          var cells = [];
+          var tds = trs[r].querySelectorAll('th,td');
+          for (var c = 0; c < tds.length; c++) {
+            cells.push((tds[c].innerText || '').replace(/\s+/g, ' ').trim());
+          }
+          if (cells.length >= 3) rows.push(cells);
+        }
+        if (rows.length >= 2) {
+          results.push({ rows: rows, text: (t.innerText || '') });
+        }
+      }
+      var iframes = doc.querySelectorAll('iframe, frame');
+      for (var f = 0; f < iframes.length; f++) {
+        try {
+          var subDoc = iframes[f].contentDocument || iframes[f].contentWindow.document;
+          results = results.concat(collectAllTables(subDoc));
+        } catch (e) {}
+      }
+    } catch (e) {}
+    return results;
+  }
+
+  var found = collectAllTables(document);
+  return JSON.stringify({
+    url: window.location.href,
+    title: document.title,
+    tables: found
+  });
+})();
+''';
+
+  /// 解析教务成绩页面返回的表格 JSON
+  static GradeParseResult parseGradesWebViewPayload(String rawJsResult) {
+    try {
+      dynamic decoded = jsonDecode(rawJsResult);
+      if (decoded is String) decoded = jsonDecode(decoded);
+      if (decoded is! Map<String, dynamic>) {
+        return const GradeParseResult(
+          grades: [],
+          message: '未能读取页面表格，请先打开【成绩查询】页面。',
+        );
+      }
+      final tables = decoded['tables'] as List? ?? [];
+      for (final tbl in tables) {
+        final map = Map<String, dynamic>.from(tbl as Map);
+        final rows = (map['rows'] as List? ?? [])
+            .map((r) => (r as List).map((e) => e.toString()).toList())
+            .toList();
+        final parsed = parseGradeRows(rows);
+        if (parsed.isNotEmpty) {
+          return GradeParseResult(
+            grades: parsed,
+            message: '成功识别 ${parsed.length} 条课程成绩记录，请预览确认后导入本地。',
+          );
+        }
+      }
+      return GradeParseResult(
+        grades: const [],
+        message: '当前页面未找到成绩表（需包含课程名、学分、成绩列），请确认已查询出成绩列表后再点提取。',
+        rawDebugSnapshot: tables.isNotEmpty
+            ? const JsonEncoder.withIndent('  ').convert(tables.first)
+            : '',
+      );
+    } catch (e) {
+      return GradeParseResult(grades: const [], message: '解析成绩表格失败：$e');
+    }
+  }
+
+  static List<GradeItem> parseGradeRows(List<List<String>> rows) {
+    if (rows.length < 2) return [];
+    int headerIdx = -1;
+    int nameCol = -1;
+    int creditCol = -1;
+    int scoreCol = -1;
+    int gpaCol = -1;
+    int termCol = -1;
+    int categoryCol = -1;
+
+    for (var r = 0; r < rows.length && r < 4; r++) {
+      final row = rows[r];
+      int n = -1, cr = -1, sc = -1, gp = -1, tm = -1, cat = -1;
+      for (var c = 0; c < row.length; c++) {
+        final h = row[c].replaceAll(RegExp(r'\s+'), '');
+        if (n < 0 && (h.contains('课程名称') || h == '课程' || h.contains('课程/环节'))) {
+          n = c;
+        }
+        if (cr < 0 && h.contains('学分')) cr = c;
+        if (sc < 0 &&
+            (h.contains('总评') || h.contains('最终成绩') || h == '成绩' || h.contains('成绩'))) {
+          sc = c;
+        }
+        if (gp < 0 && (h.contains('绩点') || h.toUpperCase().contains('GPA'))) {
+          gp = c;
+        }
+        if (tm < 0 && (h.contains('学期') || h.contains('学年'))) tm = c;
+        if (cat < 0 && (h.contains('类别') || h.contains('性质'))) cat = c;
+      }
+      if (n >= 0 && sc >= 0) {
+        headerIdx = r;
+        nameCol = n;
+        creditCol = cr;
+        scoreCol = sc;
+        gpaCol = gp;
+        termCol = tm;
+        categoryCol = cat;
+        break;
+      }
+    }
+    if (headerIdx < 0) return [];
+
+    final grades = <GradeItem>[];
+    var idx = 1;
+    for (var r = headerIdx + 1; r < rows.length; r++) {
+      final row = rows[r];
+      if (row.length <= nameCol || row.length <= scoreCol) continue;
+      final courseName = row[nameCol]
+          .replaceAll(RegExp(r'^\[[^\]]+\]'), '')
+          .trim();
+      if (courseName.isEmpty || courseName.contains('合计')) continue;
+
+      final score = _parseScoreNumber(row[scoreCol]);
+      if (score == null) continue;
+      final credits = (creditCol >= 0 && row.length > creditCol)
+          ? (double.tryParse(row[creditCol]) ?? 2.0)
+          : 2.0;
+      double gpa;
+      if (gpaCol >= 0 && row.length > gpaCol && double.tryParse(row[gpaCol]) != null) {
+        gpa = double.parse(row[gpaCol]);
+      } else {
+        gpa = score < 60 ? 0.0 : ((score - 50) / 10).clamp(0.0, 5.0);
+      }
+      final term = (termCol >= 0 && row.length > termCol && row[termCol].isNotEmpty)
+          ? row[termCol]
+          : '教务导入学期';
+      final category =
+          (categoryCol >= 0 && row.length > categoryCol && row[categoryCol].isNotEmpty)
+              ? row[categoryCol]
+              : '课程成绩';
+
+      grades.add(
+        GradeItem(
+          id: 'kingo_g_${idx++}',
+          term: term,
+          courseName: courseName,
+          credits: credits,
+          score: score,
+          gpa: double.parse(gpa.toStringAsFixed(2)),
+          category: category,
+        ),
+      );
+    }
+    return grades;
+  }
+
+  static double? _parseScoreNumber(String raw) {
+    final s = raw.trim();
+    final direct = double.tryParse(s);
+    if (direct != null) return direct;
+    if (s.contains('优')) return 95;
+    if (s.contains('良')) return 85;
+    if (s.contains('中')) return 75;
+    if (s.contains('及格') || s.contains('合格') || s.contains('通过')) return 65;
+    if (s.contains('不及格') || s.contains('不合格')) return 50;
+    final m = RegExp(r'(\d+(?:\.\d+)?)').firstMatch(s);
+    return m != null ? double.tryParse(m.group(1)!) : null;
+  }
+
+  /// 解析教务考试安排页面返回的表格 JSON
+  static ExamParseResult parseExamsWebViewPayload(String rawJsResult) {
+    try {
+      dynamic decoded = jsonDecode(rawJsResult);
+      if (decoded is String) decoded = jsonDecode(decoded);
+      if (decoded is! Map<String, dynamic>) {
+        return const ExamParseResult(
+          exams: [],
+          message: '未能读取页面表格，请先打开【考试安排】页面。',
+        );
+      }
+      final tables = decoded['tables'] as List? ?? [];
+      for (final tbl in tables) {
+        final map = Map<String, dynamic>.from(tbl as Map);
+        final rows = (map['rows'] as List? ?? [])
+            .map((r) => (r as List).map((e) => e.toString()).toList())
+            .toList();
+        final parsed = parseExamRows(rows);
+        if (parsed.isNotEmpty) {
+          return ExamParseResult(
+            exams: parsed,
+            message: '成功识别 ${parsed.length} 场考试安排，请预览确认后导入本地。',
+          );
+        }
+      }
+      return ExamParseResult(
+        exams: const [],
+        message: '当前页面未找到考试安排表（需包含课程名与考试时间列），请确认已打开考试安排查询页后再试。',
+        rawDebugSnapshot: tables.isNotEmpty
+            ? const JsonEncoder.withIndent('  ').convert(tables.first)
+            : '',
+      );
+    } catch (e) {
+      return ExamParseResult(exams: const [], message: '解析考试表格失败：$e');
+    }
+  }
+
+  static List<ExamItem> parseExamRows(List<List<String>> rows) {
+    if (rows.length < 2) return [];
+    int headerIdx = -1;
+    int nameCol = -1;
+    int timeCol = -1;
+    int locCol = -1;
+    int seatCol = -1;
+
+    for (var r = 0; r < rows.length && r < 4; r++) {
+      final row = rows[r];
+      int n = -1, tm = -1, loc = -1, seat = -1;
+      for (var c = 0; c < row.length; c++) {
+        final h = row[c].replaceAll(RegExp(r'\s+'), '');
+        if (n < 0 && (h.contains('课程') || h.contains('科目'))) n = c;
+        if (tm < 0 && (h.contains('考试时间') || h.contains('时间'))) tm = c;
+        if (loc < 0 && (h.contains('考场') || h.contains('地点') || h.contains('教室'))) {
+          loc = c;
+        }
+        if (seat < 0 && h.contains('座')) seat = c;
+      }
+      if (n >= 0 && tm >= 0) {
+        headerIdx = r;
+        nameCol = n;
+        timeCol = tm;
+        locCol = loc;
+        seatCol = seat;
+        break;
+      }
+    }
+    if (headerIdx < 0) return [];
+
+    final exams = <ExamItem>[];
+    var idx = 1;
+    for (var r = headerIdx + 1; r < rows.length; r++) {
+      final row = rows[r];
+      if (row.length <= nameCol || row.length <= timeCol) continue;
+      final courseName =
+          row[nameCol].replaceAll(RegExp(r'^\[[^\]]+\]'), '').trim();
+      if (courseName.isEmpty) continue;
+      final timeStr = row[timeCol];
+      final dt = _parseExamDateTime(timeStr);
+      if (dt == null) continue;
+
+      final loc = (locCol >= 0 && row.length > locCol && row[locCol].isNotEmpty)
+          ? row[locCol]
+          : '考场待公布';
+      final seat =
+          (seatCol >= 0 && row.length > seatCol && row[seatCol].isNotEmpty)
+              ? row[seatCol]
+              : '见准考证';
+
+      exams.add(
+        ExamItem(
+          id: 'kingo_ex_${idx++}',
+          courseName: courseName,
+          dateTime: dt,
+          durationMinutes: 120,
+          location: loc,
+          seatNumber: seat,
+        ),
+      );
+    }
+    return exams;
+  }
+
+  static DateTime? _parseExamDateTime(String raw) {
+    final m = RegExp(
+      r'(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})日?(?:[^\d]*(\d{1,2}):(\d{2}))?',
+    ).firstMatch(raw);
+    if (m == null) return null;
+    final y = int.tryParse(m.group(1)!);
+    final mo = int.tryParse(m.group(2)!);
+    final d = int.tryParse(m.group(3)!);
+    final h = int.tryParse(m.group(4) ?? '9') ?? 9;
+    final mi = int.tryParse(m.group(5) ?? '0') ?? 0;
+    if (y == null || mo == null || d == null) return null;
+    return DateTime(y, mo, d, h, mi);
+  }
 }
 
 class ParseResult {
@@ -466,5 +762,29 @@ class ParseResult {
   final List<CourseItem> courses;
   final String message;
   final String pageUrl;
+  final String rawDebugSnapshot;
+}
+
+class GradeParseResult {
+  const GradeParseResult({
+    required this.grades,
+    required this.message,
+    this.rawDebugSnapshot = '',
+  });
+
+  final List<GradeItem> grades;
+  final String message;
+  final String rawDebugSnapshot;
+}
+
+class ExamParseResult {
+  const ExamParseResult({
+    required this.exams,
+    required this.message,
+    this.rawDebugSnapshot = '',
+  });
+
+  final List<ExamItem> exams;
+  final String message;
   final String rawDebugSnapshot;
 }

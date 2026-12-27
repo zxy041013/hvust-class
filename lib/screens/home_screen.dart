@@ -4,8 +4,10 @@ import '../app/theme.dart';
 import '../models/models.dart';
 import '../providers/app_state.dart';
 import '../widgets/common_widgets.dart';
+import 'dorm_power_screen.dart';
 import 'jwxt_webview_import_screen.dart';
 import 'offline_map_screen.dart';
+import 'pickup_manager_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -150,25 +152,63 @@ class _HomeScreenState extends State<HomeScreen> {
     final todayList = state.todayCourses(now);
     final nextInfo = state.getNextCourse(now);
     final pendingTodos = state.todos.where((t) => !t.completed).length;
+    final weather = state.weather;
 
     return SafeArea(
       child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
         children: [
-          // 顶部问候与海科大校区状态
+          // 顶部问候 + 海口实时天气胶囊 + 吉祥物
           Row(
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      _greeting(now),
-                      style:
-                          Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    Row(
+                      children: [
+                        Text(
+                          _greeting(now),
+                          style: Theme.of(context)
+                              .textTheme
+                              .headlineSmall
+                              ?.copyWith(
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: -0.3,
                               ),
+                        ),
+                        const SizedBox(width: 8),
+                        GestureDetector(
+                          onTap: state.refreshWeather,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: cs.primaryContainer.withAlpha(180),
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  weather != null
+                                      ? '${weather.emoji} ${weather.temperatureC.round()}° ${weather.label}'
+                                      : (state.weatherLoading
+                                          ? '🌤️ 获取海口天气...'
+                                          : '🌤️ 海口天气'),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: cs.onPrimaryContainer,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -183,7 +223,36 @@ class _HomeScreenState extends State<HomeScreen> {
               const CampusMascotBadge(size: 52),
             ],
           ),
-          const SizedBox(height: 16),
+          if (weather != null && weather.rainHint.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0EA5E9).withAlpha(26),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: const Color(0xFF0EA5E9).withAlpha(80),
+                ),
+              ),
+              child: Row(
+                children: [
+                  const Text('☂️', style: TextStyle(fontSize: 15)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '${weather.rainHint}（当前湿度 ${weather.humidity}%）',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: cs.onSurface,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 14),
 
           // 演示数据提示条（引导合规教务网页导入）
           if (state.isDemoData) ...[
@@ -323,6 +392,115 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                             Text(
                               '轻点切换校区作息',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(color: cs.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 12),
+
+          // 宿舍电量 & 待取快递实时速览条
+          Row(
+            children: [
+              Expanded(
+                child: AppSurfaceCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 13,
+                    vertical: 11,
+                  ),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => DormPowerScreen(state: state),
+                      ),
+                    );
+                  },
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.bolt_rounded,
+                        size: 20,
+                        color: state.dormPower.isLow
+                            ? const Color(0xFFEF4444)
+                            : const Color(0xFFF59E0B),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '电量 ${state.dormPower.remainingKwh.toStringAsFixed(1)} 度',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelLarge
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                            Text(
+                              state.dormPower.isLow
+                                  ? '余额偏低，点此缴费'
+                                  : '预计可用 ${state.dormPower.estimatedDaysLeft} 天',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(color: cs.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: AppSurfaceCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 13,
+                    vertical: 11,
+                  ),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => PickupManagerScreen(state: state),
+                      ),
+                    );
+                  },
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.inventory_2_rounded,
+                        size: 19,
+                        color: Color(0xFF3B82F6),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              state.pendingPickupsCount > 0
+                                  ? '${state.pendingPickupsCount} 件待取包裹'
+                                  : '快递 / 外卖柜',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelLarge
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                            Text(
+                              state.pendingPickupsCount > 0
+                                  ? '下课顺路取件'
+                                  : '粘贴短信提码',
                               style: Theme.of(context)
                                   .textTheme
                                   .bodySmall

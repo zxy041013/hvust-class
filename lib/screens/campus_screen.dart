@@ -5,10 +5,13 @@ import '../models/models.dart';
 import '../providers/app_state.dart';
 import '../widgets/common_widgets.dart';
 import 'bell_calendar_screen.dart';
+import 'dorm_power_screen.dart';
 import 'empty_classroom_screen.dart';
 import 'grades_exams_screen.dart';
 import 'jwxt_webview_import_screen.dart';
 import 'offline_map_screen.dart';
+import 'pickup_manager_screen.dart';
+import 'pomodoro_screen.dart';
 
 class CampusScreen extends StatefulWidget {
   const CampusScreen({super.key, required this.state});
@@ -129,14 +132,14 @@ class _CampusScreenState extends State<CampusScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '青果教务网页辅助导入',
+                        '青果教务网页辅助导入（课表/成绩/考试）',
                         style: Theme.of(context).textTheme.titleSmall?.copyWith(
                               fontWeight: FontWeight.w800,
                             ),
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '在官方网页手动登录后本地提取本人课表 · 不逆向、不存密码',
+                        '在官方网页手动登录后本地提取本人数据 · 不逆向、不存密码',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                               color: cs.onSurfaceVariant,
                             ),
@@ -147,6 +150,174 @@ class _CampusScreenState extends State<CampusScreen> {
                 const Icon(Icons.chevron_right_rounded),
               ],
             ),
+          ),
+
+          const SizedBox(height: 14),
+
+          // 宿舍剩余电量 & 待取快递双强卡（对标 NewClass 视觉焦点）
+          Row(
+            children: [
+              Expanded(
+                flex: 11,
+                child: AppSurfaceCard(
+                  padding: const EdgeInsets.all(14),
+                  color: state.dormPower.isLow
+                      ? const Color(0xFFEF4444).withAlpha(24)
+                      : cs.secondaryContainer.withAlpha(135),
+                  borderColor: state.dormPower.isLow
+                      ? const Color(0xFFEF4444).withAlpha(100)
+                      : cs.primary.withAlpha(45),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => DormPowerScreen(state: state),
+                      ),
+                    );
+                  },
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.bolt_rounded,
+                            size: 18,
+                            color: state.dormPower.isLow
+                                ? const Color(0xFFDC2626)
+                                : const Color(0xFFF59E0B),
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              '宿舍剩余电量',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelMedium
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          Text(
+                            state.dormPower.remainingKwh.toStringAsFixed(2),
+                            style: TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.w900,
+                              color: state.dormPower.isLow
+                                  ? const Color(0xFFDC2626)
+                                  : cs.onSurface,
+                            ),
+                          ),
+                          const SizedBox(width: 3),
+                          Text(
+                            '度',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: cs.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        state.dormPower.isLow
+                            ? '电量偏低 · 点此记录/缴费'
+                            : '${state.dormPower.dormName} · 约${state.dormPower.estimatedDaysLeft}天',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 10,
+                child: AppSurfaceCard(
+                  padding: const EdgeInsets.all(14),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => PickupManagerScreen(state: state),
+                      ),
+                    );
+                  },
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.inventory_2_rounded,
+                            size: 18,
+                            color: Color(0xFF3B82F6),
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              '快递 & 外卖柜',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelMedium
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          Text(
+                            '${state.pendingPickupsCount}',
+                            style: const TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '件待取',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: cs.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        state.pendingPickupsCount > 0
+                            ? '取件码 ${state.pickups.firstWhere((e) => !e.pickedUp).code}'
+                            : '粘贴短信一键提取取件码',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
 
           const SizedBox(height: 20),
@@ -215,6 +386,32 @@ class _CampusScreenState extends State<CampusScreen> {
                   Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => BellCalendarScreen(state: state),
+                    ),
+                  );
+                },
+              ),
+              _ToolGridTile(
+                icon: Icons.timer_rounded,
+                color: const Color(0xFFEC4899),
+                title: '自习番茄钟',
+                subtitle: '今日专注 ${state.focusMinutesToday} 分钟',
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => PomodoroScreen(state: state, initialTab: 0),
+                    ),
+                  );
+                },
+              ),
+              _ToolGridTile(
+                icon: Icons.restaurant_rounded,
+                color: const Color(0xFFEA580C),
+                title: '今天吃什么',
+                subtitle: '海科食堂干饭随机抽签',
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => PomodoroScreen(state: state, initialTab: 1),
                     ),
                   );
                 },

@@ -154,7 +154,7 @@ class ProfileScreen extends StatelessWidget {
                         children: [
                           _MiniTag(label: '免费开源', color: cs.primary),
                           _MiniTag(label: '零密码收集', color: const Color(0xFF10B981)),
-                          _MiniTag(label: 'v1.0.0', color: cs.secondary),
+                          _MiniTag(label: 'v1.1.0', color: cs.secondary),
                         ],
                       ),
                     ],
@@ -390,6 +390,24 @@ class ProfileScreen extends StatelessWidget {
                     if (!context.mounted) return;
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(content: Text('已恢复默认演示数据')),
+                    );
+                  },
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.qr_code_2_rounded),
+                  title: const Text('复制官网下载页链接分享给同学'),
+                  subtitle: const Text('zxy041013.github.io/hvust-class/download.html'),
+                  onTap: () async {
+                    await Clipboard.setData(
+                      const ClipboardData(
+                        text:
+                            'https://zxy041013.github.io/hvust-class/download.html',
+                      ),
+                    );
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('已复制海科课表官网下载链接，快发给舍友吧！')),
                     );
                   },
                 ),
