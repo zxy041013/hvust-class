@@ -178,7 +178,7 @@ class _JwxtWebViewImportScreenState extends State<JwxtWebViewImportScreen> {
                       child: FilledButton.icon(
                         onPressed: () async {
                           await widget.state.replaceCourses(result.courses);
-                          if (!ctx.mounted) return;
+                          if (!ctx.mounted || !mounted) return;
                           Navigator.pop(ctx);
                           Navigator.pop(context);
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -287,7 +287,7 @@ class _JwxtWebViewImportScreenState extends State<JwxtWebViewImportScreen> {
                       child: FilledButton.icon(
                         onPressed: () async {
                           await widget.state.replaceGrades(result.grades);
-                          if (!ctx.mounted) return;
+                          if (!ctx.mounted || !mounted) return;
                           Navigator.pop(ctx);
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
@@ -384,7 +384,7 @@ class _JwxtWebViewImportScreenState extends State<JwxtWebViewImportScreen> {
                       child: FilledButton.icon(
                         onPressed: () async {
                           await widget.state.replaceExams(result.exams);
-                          if (!ctx.mounted) return;
+                          if (!ctx.mounted || !mounted) return;
                           Navigator.pop(ctx);
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
@@ -416,7 +416,7 @@ class _JwxtWebViewImportScreenState extends State<JwxtWebViewImportScreen> {
           child: OutlinedButton.icon(
             onPressed: () async {
               await Clipboard.setData(ClipboardData(text: snapshot));
-              if (!ctx.mounted) return;
+              if (!ctx.mounted || !mounted) return;
               Navigator.pop(ctx);
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(

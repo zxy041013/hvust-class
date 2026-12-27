@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../data/hvust_data.dart';
-import '../models/models.dart';
 import '../providers/app_state.dart';
 import '../widgets/common_widgets.dart';
 
