@@ -369,7 +369,7 @@ class CalendarMilestone {
   final String description;
 }
 
-/// 官方快捷入口（合规跳转，不抓取私有接口）
+/// 官方快捷入口（合规跳转：优先拉起原生 App / 微信小程序，未安装则安全降级网页）
 class OfficialShortcut {
   const OfficialShortcut({
     required this.id,
@@ -379,6 +379,8 @@ class OfficialShortcut {
     required this.url,
     required this.iconName,
     required this.tip,
+    this.appScheme = '',
+    this.wechatMiniProgramName = '',
   });
 
   final String id;
@@ -388,6 +390,8 @@ class OfficialShortcut {
   final String url;
   final String iconName;
   final String tip;
+  final String appScheme;
+  final String wechatMiniProgramName;
 }
 
 /// 校区实时天气（来自公开免 Key 的 Open-Meteo 气象接口）
@@ -471,6 +475,7 @@ class DormPowerState {
     required this.lowAlertKwh,
     required this.updatedAt,
     this.history = const [],
+    this.customRechargeLink = '',
   });
 
   final String dormName;
@@ -479,6 +484,7 @@ class DormPowerState {
   final double lowAlertKwh;
   final DateTime updatedAt;
   final List<DormPowerLog> history;
+  final String customRechargeLink;
 
   int get estimatedDaysLeft {
     if (remainingKwh <= 0) return 0;
@@ -495,6 +501,7 @@ class DormPowerState {
     double? lowAlertKwh,
     DateTime? updatedAt,
     List<DormPowerLog>? history,
+    String? customRechargeLink,
   }) {
     return DormPowerState(
       dormName: dormName ?? this.dormName,
@@ -503,6 +510,7 @@ class DormPowerState {
       lowAlertKwh: lowAlertKwh ?? this.lowAlertKwh,
       updatedAt: updatedAt ?? this.updatedAt,
       history: history ?? this.history,
+      customRechargeLink: customRechargeLink ?? this.customRechargeLink,
     );
   }
 
@@ -513,6 +521,7 @@ class DormPowerState {
         'lowAlertKwh': lowAlertKwh,
         'updatedAt': updatedAt.toIso8601String(),
         'history': history.map((e) => e.toJson()).toList(),
+        'customRechargeLink': customRechargeLink,
       };
 
   factory DormPowerState.fromJson(Map<String, dynamic> json) {
@@ -526,6 +535,7 @@ class DormPowerState {
       history: (json['history'] as List? ?? [])
           .map((e) => DormPowerLog.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList(),
+      customRechargeLink: json['customRechargeLink']?.toString() ?? '',
     );
   }
 }

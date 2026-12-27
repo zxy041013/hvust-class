@@ -1,7 +1,7 @@
 name: hvust_class
 description: "海科课表 (HVUST Class) — 海南科技职业大学第三方开源校园课表与离线工具箱（纯本地、无后端、零密码收集）。"
 publish_to: "none"
-version: 1.1.0+2
+version: 1.1.1+3
 
 environment:
   sdk: ">=3.5.0 <4.0.0"

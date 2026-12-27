@@ -263,6 +263,7 @@ class AppState extends ChangeNotifier {
     double? remainingKwh,
     double? dailyUsageKwh,
     double? lowAlertKwh,
+    String? customRechargeLink,
     String note = '',
   }) async {
     final now = DateTime.now();
@@ -298,6 +299,7 @@ class AppState extends ChangeNotifier {
       remainingKwh: nextKwh,
       dailyUsageKwh: nextDaily,
       lowAlertKwh: lowAlertKwh,
+      customRechargeLink: customRechargeLink,
       updatedAt: now,
       history: history,
     );

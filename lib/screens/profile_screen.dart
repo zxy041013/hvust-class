@@ -154,7 +154,7 @@ class ProfileScreen extends StatelessWidget {
                         children: [
                           _MiniTag(label: '免费开源', color: cs.primary),
                           _MiniTag(label: '零密码收集', color: const Color(0xFF10B981)),
-                          _MiniTag(label: 'v1.1.0', color: cs.secondary),
+                          _MiniTag(label: 'v1.1.1', color: cs.secondary),
                         ],
                       ),
                     ],

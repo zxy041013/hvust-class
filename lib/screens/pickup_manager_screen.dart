@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../models/models.dart';
 import '../providers/app_state.dart';
+import '../services/app_launcher_service.dart';
 import '../widgets/common_widgets.dart';
 
 class PickupManagerScreen extends StatefulWidget {
@@ -233,8 +233,17 @@ class _PickupManagerScreenState extends State<PickupManagerScreen> {
     }
   }
 
-  Future<void> _openQuickApp(String url) async {
-    await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+  Future<void> _openQuickApp({
+    required String title,
+    required String appScheme,
+    required String fallbackUrl,
+  }) async {
+    await AppLauncherService.openAppOrWeb(
+      context,
+      title: title,
+      appScheme: appScheme,
+      fallbackUrl: fallbackUrl,
+    );
   }
 
   @override
@@ -271,35 +280,51 @@ class _PickupManagerScreenState extends State<PickupManagerScreen> {
           body: ListView(
             padding: const EdgeInsets.fromLTRB(18, 12, 18, 32),
             children: [
-              // 顶部 4 平台快捷唤起（对标 NewClass 顺路取件）
+              // 顶部 4 平台原生 App 优先快捷唤起（未安装自动降级网页）
               Row(
                 children: [
                   _PlatformQuickBtn(
                     label: '菜鸟',
                     emoji: '📦',
                     color: const Color(0xFF2563EB),
-                    onTap: () => _openQuickApp('https://www.cainiao.com'),
+                    onTap: () => _openQuickApp(
+                      title: '菜鸟',
+                      appScheme: 'cainiao://',
+                      fallbackUrl: 'https://www.cainiao.com',
+                    ),
                   ),
                   const SizedBox(width: 8),
                   _PlatformQuickBtn(
                     label: '淘宝',
                     emoji: '🛍️',
                     color: const Color(0xFFF97316),
-                    onTap: () => _openQuickApp('https://main.m.taobao.com'),
+                    onTap: () => _openQuickApp(
+                      title: '淘宝',
+                      appScheme: 'taobao://',
+                      fallbackUrl: 'https://main.m.taobao.com',
+                    ),
                   ),
                   const SizedBox(width: 8),
                   _PlatformQuickBtn(
                     label: '拼多多',
                     emoji: '🎁',
                     color: const Color(0xFFE11D48),
-                    onTap: () => _openQuickApp('https://mobile.yangkeduo.com'),
+                    onTap: () => _openQuickApp(
+                      title: '拼多多',
+                      appScheme: 'pinduoduo://',
+                      fallbackUrl: 'https://mobile.yangkeduo.com',
+                    ),
                   ),
                   const SizedBox(width: 8),
                   _PlatformQuickBtn(
                     label: '外卖柜',
                     emoji: '🍱',
                     color: const Color(0xFFF59E0B),
-                    onTap: () => _openQuickApp('https://h5.waimai.meituan.com'),
+                    onTap: () => _openQuickApp(
+                      title: '美团外卖',
+                      appScheme: 'imeituan://',
+                      fallbackUrl: 'https://h5.waimai.meituan.com',
+                    ),
                   ),
                 ],
               ),

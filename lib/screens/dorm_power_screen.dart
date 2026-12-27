@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../data/hvust_data.dart';
 import '../providers/app_state.dart';
+import '../services/app_launcher_service.dart';
 import '../widgets/common_widgets.dart';
 
 class DormPowerScreen extends StatelessWidget {
@@ -140,14 +140,63 @@ class DormPowerScreen extends StatelessWidget {
   }
 
   Future<void> _openOfficialRecharge(BuildContext context) async {
-    final ok = await launchUrl(
-      Uri.parse(HvustData.officialWebsiteUrl),
-      mode: LaunchMode.externalApplication,
+    await AppLauncherService.openWechatMiniProgram(
+      context,
+      programName: HvustData.hvustMiniProgramName,
+      customLink: state.dormPower.customRechargeLink,
+      purposeHint: '宿舍电费查询与充值',
     );
-    if (!ok && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请前往学校官方公众号或校园一卡通小程序缴费')),
-      );
+  }
+
+  Future<void> _showBindMiniProgramLinkDialog(BuildContext context) async {
+    final ctrl = TextEditingController(text: state.dormPower.customRechargeLink);
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('绑定「海科大」小程序直达链接'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              '在微信打开「海科大」小程序 → 点右上角「···」→ 复制链接（如 #小程序://... 或 https://wxaurl.cn/...），粘贴到下面即可一键直达。留空则默认复制「海科大」并拉起微信。',
+              style: TextStyle(fontSize: 12.5),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ctrl,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                hintText: '粘贴 #小程序://... 或 https://...',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('保存链接'),
+          ),
+        ],
+      ),
+    );
+    if (saved == true) {
+      await state.updateDormPower(customRechargeLink: ctrl.text.trim());
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              ctrl.text.trim().isEmpty
+                  ? '已恢复默认「海科大」小程序跳转'
+                  : '已保存专属直达链接，下次点击即可直接跳转！',
+            ),
+          ),
+        );
+      }
     }
   }
 
@@ -326,17 +375,152 @@ class DormPowerScreen extends StatelessWidget {
                 children: [
                   Expanded(
                     child: FilledButton.icon(
-                      onPressed: () => _showUpdateDialog(context),
-                      icon: const Icon(Icons.add_chart_rounded),
-                      label: const Text('更新当前电量'),
+                      onPressed: () => _openOfficialRecharge(context),
+                      icon: const Icon(Icons.wechat_rounded),
+                      label: const Text('微信「海科大」缴费'),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () => _openOfficialRecharge(context),
-                      icon: const Icon(Icons.open_in_new_rounded),
-                      label: const Text('官方缴费入口'),
+                      onPressed: () => _showUpdateDialog(context),
+                      icon: const Icon(Icons.add_chart_rounded),
+                      label: const Text('记录当前度数'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              AppSurfaceCard(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                onTap: () => _showBindMiniProgramLinkDialog(context),
+                child: Row(
+                  children: [
+                    Icon(Icons.link_rounded, size: 19, color: cs.primary),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            power.customRechargeLink.isEmpty
+                                ? '绑定「海科大」小程序直达短链（可选）'
+                                : '已绑定专属直达短链（点此修改）',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                            ),
+                          ),
+                          Text(
+                            power.customRechargeLink.isEmpty
+                                ? '默认自动复制“海科大”并拉起微信；贴入小程序链接可更快打开'
+                                : power.customRechargeLink,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right_rounded, size: 18),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 14),
+              // 海科大后勤电费/跳闸报修直拨
+              Row(
+                children: [
+                  Expanded(
+                    child: AppSurfaceCard(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      onTap: () => AppLauncherService.callOrCopyPhone(
+                        context,
+                        label: '美兰校区后勤处',
+                        phone: HvustData.meilanLogisticsPhone,
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.phone_in_talk_rounded,
+                            size: 18,
+                            color: Color(0xFF10B981),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  '美兰后勤电话',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  HvustData.meilanLogisticsPhone,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: AppSurfaceCard(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      onTap: () => AppLauncherService.callOrCopyPhone(
+                        context,
+                        label: '云龙校区后勤处',
+                        phone: HvustData.yunlongLogisticsPhone,
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.phone_in_talk_rounded,
+                            size: 18,
+                            color: Color(0xFF3B82F6),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  '云龙后勤电话',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  HvustData.yunlongLogisticsPhone,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ],

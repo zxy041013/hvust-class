@@ -6,6 +6,9 @@ class HvustData {
   static const String jwxtLoginUrl = 'https://jwxt.hnkjedu.cn/cas/login.action';
   static const String officialWebsiteUrl = 'https://www.hvust.edu.cn';
   static const String jwcNoticeUrl = 'https://www.hvust.edu.cn';
+  static const String hvustMiniProgramName = '海科大';
+  static const String meilanLogisticsPhone = '0898-65960785';
+  static const String yunlongLogisticsPhone = '0898-65621861';
 
   /// 美兰校区作息时间表（可在设置中按校区切换或随官方通知微调）
   static const List<BellPeriod> meilanBellSchedule = [
@@ -725,55 +728,63 @@ class HvustData {
     ),
     OfficialShortcut(
       id: 'dorm_power',
-      title: '宿舍电费充值',
-      subtitle: '跳转官方缴费通道',
+      title: '宿舍电费充值（「海科大」小程序）',
+      subtitle: '自动复制名称并拉起微信直达小程序',
       category: '生活',
       url: 'https://www.hvust.edu.cn',
+      appScheme: 'weixin://',
+      wechatMiniProgramName: '海科大',
       iconName: 'bolt',
-      tip: '建议通过学校官方微信公众号/一卡通小程序查询余额，避免第三方输入密码',
+      tip: '走微信官方「海科大」小程序安全查电费与充值，不触碰密码',
     ),
     OfficialShortcut(
       id: 'campus_card',
-      title: '校园一卡通',
-      subtitle: '饭卡余额与挂失指南',
+      title: '校园一卡通（「海科大」小程序）',
+      subtitle: '饭卡充值、流水查询与挂失',
       category: '生活',
       url: 'https://www.hvust.edu.cn',
+      appScheme: 'weixin://',
+      wechatMiniProgramName: '海科大',
       iconName: 'credit_card',
-      tip: '走官方渠道充值更安全，零隐私风险',
+      tip: '通过微信「海科大」小程序或“海科大一站式服务中心”安全办理',
     ),
     OfficialShortcut(
       id: 'cainiao',
       title: '菜鸟取件码',
-      subtitle: '一键查看校内驿站包裹',
+      subtitle: '优先拉起菜鸟 App 查看校内包裹',
       category: '快递外卖',
       url: 'https://www.cainiao.com',
+      appScheme: 'cainiao://',
       iconName: 'inventory',
-      tip: '下课顺路取件，支持唤醒菜鸟 App 或网页版',
+      tip: '下课顺路取件，已装菜鸟直接唤起，未装自动打开网页版',
     ),
     OfficialShortcut(
       id: 'taobao',
       title: '淘宝物流',
-      subtitle: '查看待收货订单',
+      subtitle: '优先拉起淘宝 App 查待收货包裹',
       category: '快递外卖',
       url: 'https://main.m.taobao.com',
+      appScheme: 'taobao://',
       iconName: 'shopping_bag',
       tip: '快速跳转查看包裹派送状态',
     ),
     OfficialShortcut(
       id: 'pdd',
       title: '拼多多物流',
-      subtitle: '待取件包裹查询',
+      subtitle: '优先拉起拼多多 App 查取件码',
       category: '快递外卖',
       url: 'https://mobile.yangkeduo.com',
+      appScheme: 'pinduoduo://',
       iconName: 'local_shipping',
       tip: '快速打开查看拼多多驿站取件码',
     ),
     OfficialShortcut(
       id: 'meituan',
-      title: '外卖 / 外卖柜',
-      subtitle: '查外卖送达与取餐码',
+      title: '美团外卖 / 外卖柜',
+      subtitle: '优先拉起美团 App 查送达与取餐码',
       category: '快递外卖',
       url: 'https://h5.waimai.meituan.com',
+      appScheme: 'imeituan://',
       iconName: 'delivery_dining',
       tip: '下课前查看外卖柜位置，避免超时',
     ),

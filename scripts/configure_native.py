@@ -103,6 +103,31 @@ def configure_android() -> None:
     </application>"""
             text = text.replace("</application>", receiver_xml, 1)
 
+        # Android 11+ <queries> 白名单（用于唤起微信「海科大」小程序、菜鸟/淘宝/拼多多/美团与拨号）
+        if 'android:scheme="weixin"' not in text:
+            scheme_intents = "\n".join(
+                f'        <intent><action android:name="android.intent.action.VIEW" />'
+                f'<data android:scheme="{sch}" /></intent>'
+                for sch in [
+                    "weixin",
+                    "taobao",
+                    "pinduoduo",
+                    "cainiao",
+                    "imeituan",
+                    "alipays",
+                    "tel",
+                    "https",
+                ]
+            )
+            if "<queries>" in text:
+                text = text.replace("<queries>", f"<queries>\n{scheme_intents}", 1)
+            else:
+                text = text.replace(
+                    "</manifest>",
+                    f"    <queries>\n{scheme_intents}\n    </queries>\n</manifest>",
+                    1,
+                )
+
         manifest.write_text(text, encoding="utf-8")
 
     # 5. 开启 coreLibraryDesugaring（flutter_local_notifications 需要）
@@ -163,6 +188,22 @@ def configure_ios() -> None:
             "</dict>"
         )
         text = text.replace("</dict>\n</plist>", ats + "\n</plist>", 1)
+
+    if "LSApplicationQueriesSchemes" not in text:
+        schemes = (
+            "\t<key>LSApplicationQueriesSchemes</key>\n"
+            "\t<array>\n"
+            "\t\t<string>weixin</string>\n"
+            "\t\t<string>wechat</string>\n"
+            "\t\t<string>taobao</string>\n"
+            "\t\t<string>pinduoduo</string>\n"
+            "\t\t<string>cainiao</string>\n"
+            "\t\t<string>imeituan</string>\n"
+            "\t\t<string>alipays</string>\n"
+            "\t</array>\n"
+            "</dict>"
+        )
+        text = text.replace("</dict>\n</plist>", schemes + "\n</plist>", 1)
 
     plist.write_text(text, encoding="utf-8")
     print("[ok] iOS Info.plist configuration applied.")

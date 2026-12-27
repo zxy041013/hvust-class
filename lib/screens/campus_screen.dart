@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../data/hvust_data.dart';
 import '../models/models.dart';
 import '../providers/app_state.dart';
+import '../services/app_launcher_service.dart';
 import '../widgets/common_widgets.dart';
 import 'bell_calendar_screen.dart';
 import 'dorm_power_screen.dart';
@@ -26,13 +26,11 @@ class _CampusScreenState extends State<CampusScreen> {
   String _selectedCategory = '全部';
 
   Future<void> _openShortcut(OfficialShortcut item) async {
-    final uri = Uri.parse(item.url);
-    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('无法唤起外部浏览器打开 ${item.title}')),
-      );
-    }
+    await AppLauncherService.openShortcut(
+      context,
+      item,
+      customRechargeLink: widget.state.dormPower.customRechargeLink,
+    );
   }
 
   IconData _shortcutIcon(String name) {
