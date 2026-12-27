@@ -1,0 +1,29 @@
+name: hvust_class
+description: "海科课表 (HVUST Class) — 海南科技职业大学第三方开源校园课表与离线工具箱（纯本地、无后端、零密码收集）。"
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  shared_preferences: ^2.3.5
+  webview_flutter: ^4.10.0
+  url_launcher: ^6.3.1
+  home_widget: ^0.7.0
+  flutter_local_notifications: 18.0.1
+  timezone: 0.10.0
+  intl: ^0.19.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
